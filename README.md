@@ -18,26 +18,12 @@ Below is an example visualization of our K-Prism framework:
 
 ## Updates
 *  [2026-12-03] Public inference code now supports persistent click projections and strict checkpoint loading for semantic, in-context, and interactive segmentation.
-*  [2026-12-03] K-Prism model weights are now available in [GitHub Releases](https://github.com/bangwayne/K-Prism/releases/tag/v1.1.0). See [Model weights](#model-weights) for downloads and verification.
+*  [2026-12-03] [K-Prism model weights](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth).
 *  [2026-01-26] Our paper is accepted by ICLR2026!
 
 ## Model weights
 
-The K-Prism model weights support semantic, in-context, and interactive segmentation with the current code.
-
-**Download:** [kprism_model.pth](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth) (170.24 MiB) · [model configuration](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.json) · [checksums](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/SHA256SUMS).
-
-The export preserves all 1,016 model state tensors and omits optimizer and scheduler state. It is intended for inference, not full training-state resume. Architecture, preprocessing and label mappings are included in the JSON file.
-
-```bash
-mkdir -p weights
-curl -fL https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth -o weights/kprism_model.pth
-curl -fL https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.json -o weights/kprism_model.json
-curl -fL https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/SHA256SUMS -o weights/SHA256SUMS
-(cd weights && sha256sum -c SHA256SUMS)
-```
-
-Set `testing.resume=weights/kprism_model.pth` when evaluating. Model SHA256: `523df947fb9ba2cf7c6458616de7d43ae5329b0bdeaaa67873ea526de5e72b73`.
+[K-Prism model weights](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth)
 
 ## Quick Start
 
