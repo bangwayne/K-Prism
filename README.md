@@ -17,9 +17,19 @@ Below is an example visualization of our K-Prism framework:
 ![K-Prism Framework](figure2.jpg)
 
 ## Updates
-*  [2026-03-01] Code will be publicly released by the end of March 2026.
+*  [2026-12-03] Public inference code now supports persistent click projections and strict checkpoint loading for semantic, in-context, and interactive segmentation.
+*  [2026-12-03] The epoch105 model-only checkpoint is prepared and validated. Public weight download is pending; see [Model weights](#model-weights) for its release status.
 *  [2026-01-26] Our paper is accepted by ICLR2026!
-*  Code will be released upon publication
+
+## Model weights
+
+The epoch105 checkpoint continues the original epoch95 model for 10 epochs of joint fine-tuning on the original public training datasets. It supports all three segmentation modes with the current code.
+
+**Public download status: not yet published.** The model-only export has been validated, but no weight asset has been uploaded to a GitHub Release yet. The [Releases page](https://github.com/bangwayne/K-Prism/releases) is the publication location; it does not currently provide a model download.
+
+The release package will contain `kprism_epoch105.pth`, its model configuration and label mappings in `kprism_epoch105.json`, and `SHA256SUMS`. The export preserves all model tensors and omits optimizer and scheduler state. It is intended for inference, not full training-state resume.
+
+Once the asset is published, save it as `weights/kprism_epoch105.pth` and set `testing.resume=weights/kprism_epoch105.pth`. The download link and checksum will be added here after the public asset is verified.
 
 ## Quick Start
 
