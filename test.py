@@ -6,6 +6,7 @@ import torch.multiprocessing as mp
 import torch.distributed as dist
 import hydra
 from omegaconf import OmegaConf, DictConfig
+from kprism.checkpoint import load_checkpoint
 from kprism.inference.inference import InferenceCore
 from kprism.data_mapper.test_data_utils import *
 from utils.analysis import get_iou, get_dice
@@ -57,7 +58,15 @@ def muti_gpu_iter_inference(gpu, ngpus_per_node, cfg):
         world_size=world_size,
     )
 
-    model = InferenceCore(cfg).to(gpu)
+    model = InferenceCore(cfg)
+    loading = load_checkpoint(model, cfg.testing.resume)
+    print(f"Loaded checkpoint '{cfg.testing.resume}' "
+          f"(epoch {loading['checkpoint_epoch']}, strict={loading['strict_load']}, "
+          f"initialized prompt keys={len(loading['initialized_prompt_keys'])}, "
+          f"initialized statistic keys={len(loading['initialized_statistic_keys'])})")
+    total_params = sum(p.numel() for p in model.parameters())
+    print(f"Total parameters: {total_params / 1e6:.2f} M")
+    model = model.to(gpu)
     model = torch.nn.parallel.DistributedDataParallel(
         model,
         device_ids=[gpu],
@@ -66,16 +75,6 @@ def muti_gpu_iter_inference(gpu, ngpus_per_node, cfg):
         find_unused_parameters=True,
         bucket_cap_mb=cfg.testing.bucket_cap_md
     )
-
-    if os.path.isfile(cfg.testing.resume):
-        loc = 'cuda:{}'.format(gpu)
-        checkpoint = torch.load(cfg.testing.resume, map_location=loc)
-        model.load_state_dict(checkpoint['model'], strict=False)
-        print(f"Loaded checkpoint '{cfg.testing.resume}' (epoch {checkpoint['epoch']})")
-        total_params = sum(p.numel() for p in model.parameters())
-        print(f"Total parameters: {total_params / 1e6:.2f} M")
-    else:
-        raise FileNotFoundError(f"Checkpoint file '{cfg.testing.resume}' not found.")
 
     model.eval()
     test_dataloader = get_loader(cfg)

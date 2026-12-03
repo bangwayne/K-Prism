@@ -158,7 +158,7 @@ def get_resize_feature_map(point_tuple_list, resize_scale=8, target_size=(32, 32
     return point_feature_tensor
 
 
-def get_point_feature(feature_map, point_tuple_list, resize_scale=8, radius=1):
+def get_point_feature(feature_map, point_tuple_list, resize_scale=8, radius=1, *, projection):
     """
     Get point features for each point in the list. If a point has valid features, use them;
     otherwise, use the mean feature in the surrounding 3x3 region.
@@ -210,7 +210,6 @@ def get_point_feature(feature_map, point_tuple_list, resize_scale=8, radius=1):
 
     # Stack batch features into shape (B, N, 256)
     point_feature_query = torch.stack(batch_features, dim=0)
-    mlp = FeatureProjectionMLP(input_dim=256, hidden_dim=128, output_dim=256).to(device)
-    projected_feature_query = mlp(point_feature_query)
+    projected_feature_query = projection(point_feature_query)
     projected_feature_query = projected_feature_query.permute(1, 0, 2).contiguous()
     return projected_feature_query

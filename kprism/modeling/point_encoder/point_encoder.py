@@ -42,6 +42,7 @@ class PromptEncoder(nn.Module):
         points: torch.Tensor,
         labels: torch.Tensor,
         pad: bool,
+        input_image_size: Optional[Tuple[int, int]] = None,
     ) -> torch.Tensor:
         """Embeds point prompts."""
         points = points + 0.5  # Shift to center of pixel
@@ -50,7 +51,8 @@ class PromptEncoder(nn.Module):
             padding_label = -torch.ones((labels.shape[0], 1), device=labels.device)
             points = torch.cat([points, padding_point], dim=1)
             labels = torch.cat([labels, padding_label], dim=1)
-        point_embedding = self.pe_layer.forward_with_coords(points, self.input_image_size)
+        image_size = self.input_image_size if input_image_size is None else input_image_size
+        point_embedding = self.pe_layer.forward_with_coords(points, image_size)
         point_embedding[labels < 0] = 0.0
         point_embedding[labels < 0] += self.not_a_point_embed.weight
         point_embedding[labels == 0] += self.point_embeddings[0].weight

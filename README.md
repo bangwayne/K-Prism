@@ -25,7 +25,7 @@ Below is an example visualization of our K-Prism framework:
 
 ### Prepare the environment.
 
-Install required python packages: `pip install -r requirements.txt`
+Use Python 3.10 with PyTorch 1.13.1 and torchvision 0.14.1. Install PyTorch for your CUDA environment and install detectron2 0.6 with fvcore before running `pip install -r requirements.txt`. PyTorch and detectron2 are installed separately from this requirements file.
 
 ### Prepare datasets
 
@@ -35,20 +35,22 @@ Please download the original datasets from their official website.
 ```
 └── datasets
      ├── AMOS_MRI
-     │   ├── train
-     │   │   ├── image
-     │   │       ├── patient001.nii.gz
-     │   │       └── ...
-     │   │   ├── annotations
-     │   │       ├── patient001_gt.nii.gz
-     │   │       └── ...
-     │   ├── test
-     │       ├── image
-     │       ├── annotations
+     │   └── Data
+     │       ├── train
+     │       │   ├── image
+     │       │   │   └── patient001.nii.gz
+     │       │   └── annotations
+     │       │       └── patient001_gt.nii.gz
+     │       └── test
+     │           ├── image
+     │           └── annotations
      ├── MM
-     │   ├── train
-     │   └── test
+     │   └── Data
+     │       ├── train
+     │       └── test
 ```
+
+Use the prepared image intensities and original label IDs expected by `query_mapping`. The native preprocessing retains uint8 conversion, longest-side resizing to 512, padding, and normalization with mean 0.26 and standard deviation 0.30.
 
 ### Training
 The training configurations are under `kprism/config/train_config.yaml`. The model configurations are under `kprism/config/model`.
@@ -60,6 +62,32 @@ To train the model: `sh run_train_moe.sh`
 The testing configurations are under `kprism/config/eval_config.yaml`.
 
 To evaluate the model: `sh run_eval_moe.sh`
+
+To select a checkpoint and one GPU explicitly:
+
+```bash
+python test.py testing.resume=/path/to/checkpoint.pth testing.gpus='[0]' testing.batch_size=1 testing.iter_num=3 testing.num_ref=1 testing.testing_click_mode='["3"]' dataset.dataset_path=/path/to/datasets dataset.dataset_name=MM
+```
+
+Use mode `1` for semantic, `2` for in-context, or `3` for click-only segmentation. Select one mode per run. Semantic and in-context start without clicks and then refine; click-only starts with an initial click.
+
+The evaluation loader accepts checkpoints containing a `model` state dictionary, with or without the DDP `module.` prefix. Updated checkpoints restore all persistent click projections and point embeddings. Legacy checkpoints may omit complete prompt modules; these retain their fixed seed0 initialization, and the loader reports the initialized keys. Partial modules, unknown keys, missing backbone weights, and incompatible shapes are rejected. The loader does not restore optimizer or scheduler state. The existing training `resume` option remains a full training-state resume option.
+
+In-context evaluation currently uses one reference. Place `one_shot_ref.json` in `<dataset>/Data/test/`, with one entry pointing to a separate annotated reference:
+
+```json
+{
+  "reference001": {
+    "image_path": "/path/to/datasets/MM/Data/train/image/reference001.nii.gz",
+    "mask_path": "/path/to/datasets/MM/Data/train/annotations/reference001_gt.nii.gz",
+    "ndim": 3
+  }
+}
+```
+
+Use `ndim: 2` for a two-dimensional image and mask pair. The supported checkpoint evaluation entry point is `test.py`; the legacy `kprism/ui_demo.py` is not covered by this compatibility update.
+
+Run the checkpoint tests with `python -m unittest discover -s tests -p test_checkpoint.py -v`.
 
 
 ---
@@ -236,7 +264,7 @@ solver:
 testing:
   iter_num: 5                          # click refinement iterations at test time
   testing_click_mode: ['3']            # inference mode ('1', '2', or '3')
-  num_ref: 2                           # reference images for in-context mode
+  num_ref: 1                           # reference images for in-context mode
   resume: "/path/to/checkpoint.pth"
 
 dataset:

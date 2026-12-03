@@ -30,6 +30,8 @@ albumentations==1.4.6
 
 # Numerical
 numpy==1.26.4
+pandas==2.2.2
+matplotlib==3.8.4
 
 # Config / utilities
 omegaconf==2.3.0

@@ -15,7 +15,9 @@ from detectron2.layers import Conv2d
 
 from .position_encoding import PositionEmbeddingSine
 from .SimpleMaskDecoder import SimpleMaskDecoder, CAResBlock, MultiScaleDownsamplingModule
-from ..point_encoder.point_feature_map_encoder import get_resize_feature_map, get_point_feature
+from ..point_encoder.point_feature_map_encoder import (
+    FeatureProjectionMLP, get_resize_feature_map, get_point_feature,
+)
 from ..point_encoder.point_encoder import PromptEncoder
 
 
@@ -199,9 +201,10 @@ class MoE_CrossAttentionLayer(nn.Module):
         gate_logits = self.gating_network(tgt_flat_for_gating) 
         gate_weights = F.softmax(gate_logits, dim=-1) # Shape: (seq_len_tgt * batch_size, num_experts)
         # if gate_weights.shape[0]==131072:
-        ave_gate_weight = torch.mean(gate_weights,dim=0)
-        self.gate_sum += ave_gate_weight
-        self.gate_count += 1
+        with torch.no_grad():
+            ave_gate_weight = torch.mean(gate_weights, dim=0)
+            self.gate_sum += ave_gate_weight
+            self.gate_count += 1
         # print(ave_gate_weight)
         expert_outputs_collected = []
         q_embedded = self.with_pos_embed(tgt, query_pos)
@@ -551,7 +554,6 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
         # positional encoding
         N_steps = hidden_dim // 2
         self.pe_layer = PositionEmbeddingSine(N_steps, normalize=True)
-        self.point_embed_encoder = PromptEncoder(embed_dim=hidden_dim, input_image_size=model_cfg.setting.image_size)
         # define Transformer decoder here
         self.num_summarizer = model_cfg.model.object_summarizer.num_summaries
         self.num_heads = nheads
@@ -674,6 +676,28 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
         self.training_mode = training_mode
         self.image_size = model_cfg.setting.image_size
         self.mask_classification = True
+        self.click_prompt_seed = int(
+            model_cfg.model.transformer_decoder.get("click_prompt_seed", 0)
+        )
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(self.click_prompt_seed)
+            self.point_embed_encoder = PromptEncoder(
+                embed_dim=hidden_dim, input_image_size=self.image_size,
+            )
+            self.click_feature_projection = nn.ModuleList([
+                nn.ModuleList([
+                    nn.ModuleList([
+                        FeatureProjectionMLP(
+                            input_dim=hidden_dim,
+                            hidden_dim=hidden_dim // 2,
+                            output_dim=hidden_dim,
+                        )
+                        for _ in range(2)
+                    ])
+                    for _ in range(self.num_feature_levels)
+                ])
+                for _ in range(1 + self.num_layers // self.num_feature_levels)
+            ])
         # print(type(self.image_size))  # Check the type
         # print(self.image_size)  #
 
@@ -1169,7 +1193,8 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
                 (pos_point_tuple_list, neg_point_tuple_list) = update_point_query_tuple
                 pos_click_query_output_list, neg_click_query_output_list = self.dense_click_query_embed(
                     pixel_feature_list, pos_point_tuple_list,
-                    neg_point_tuple_list, self.rescale_list)
+                    neg_point_tuple_list, self.rescale_list,
+                    projection_round=(i + 1) // self.num_feature_levels)
             output_masks_all_layer.append(single_outputs_mask)
 
         return output_masks_all_layer
@@ -1298,7 +1323,8 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
                 (pos_point_tuple_list, neg_point_tuple_list) = update_point_query_tuple
                 pos_click_query_output_list, neg_click_query_output_list = self.dense_click_query_embed(
                     pixel_feature_list, pos_point_tuple_list,
-                    neg_point_tuple_list, self.rescale_list)
+                    neg_point_tuple_list, self.rescale_list,
+                    projection_round=(i + 1) // self.num_feature_levels)
             output_masks_all_layer.append(single_outputs_mask)
 
         return output_masks_all_layer
@@ -1391,7 +1417,8 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
                 (pos_point_tuple_list, neg_point_tuple_list) = update_point_query_tuple
                 pos_click_query_output_list, neg_click_query_output_list = self.dense_click_query_embed(
                     pixel_feature_list, pos_point_tuple_list,
-                    neg_point_tuple_list, self.rescale_list)
+                    neg_point_tuple_list, self.rescale_list,
+                    projection_round=(i + 1) // self.num_feature_levels)
 
             output_masks_all_layer.append(single_outputs_mask)
 
@@ -1486,13 +1513,13 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
         batch_neg_points = torch.stack([item[0][0] for item in neg_point_tuple_list], dim=0)  # [B, N, 2]
         batch_neg_labels = torch.stack([item[0][1] for item in neg_point_tuple_list], dim=0)  # [B, N, 1]
 
-        device = batch_neg_points.device
-        embed_dim = self.point_embedding_dim
-        # Initialize the PromptEncoder
-        point_encoder = self.point_embed_encoder
         # Embed positive and negative points
-        pos_point_query = point_encoder(batch_pos_points, batch_pos_labels, pad=False)
-        neg_point_query = point_encoder(batch_neg_points, batch_neg_labels, pad=False)
+        pos_point_query = self.point_embed_encoder(
+            batch_pos_points, batch_pos_labels, pad=False, input_image_size=input_image_size,
+        )
+        neg_point_query = self.point_embed_encoder(
+            batch_neg_points, batch_neg_labels, pad=False, input_image_size=input_image_size,
+        )
         # Permute to match desired shape (Q, B, C) for both positive and negative embeddings
         click_query_embed = pos_point_query.permute(1, 0, 2).contiguous()
         # click_query_output = click_query_embed.clone()  # Optionally separate if needed
@@ -1513,12 +1540,14 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
         else:
             return [{"pred_masks": b} for b in outputs_seg_masks[:-1]]
 
-    @staticmethod
     def dense_click_query_embed(
+            self,
             pixel_feature_list,
             pos_point_tuple_list: List[List[Tuple[torch.Tensor, torch.Tensor]]],
             neg_point_tuple_list: List[List[Tuple[torch.Tensor, torch.Tensor]]],
             rescale_list,
+            *,
+            projection_round=0,
     ):
         pos_click_query_list = []
         neg_click_query_list = []
@@ -1526,9 +1555,11 @@ class MultiScaleMaskedTransformerDecoder(nn.Module):
             original_pixel_feature = pixel_feature_list[level_index]
 
             dense_pos_point_query_output = get_point_feature(original_pixel_feature, pos_point_tuple_list,
-                                                             rescale_list[level_index])
+                                                             rescale_list[level_index],
+                                                             projection=self.click_feature_projection[projection_round][level_index][0])
             dense_neg_point_query_output = get_point_feature(original_pixel_feature, neg_point_tuple_list,
-                                                             rescale_list[level_index])
+                                                             rescale_list[level_index],
+                                                             projection=self.click_feature_projection[projection_round][level_index][1])
             pos_point_query_output = dense_pos_point_query_output
             neg_point_query_output = dense_neg_point_query_output
             pos_click_query_list.append(pos_point_query_output)
