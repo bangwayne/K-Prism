@@ -18,12 +18,12 @@ Below is an example visualization of our K-Prism framework:
 
 ## Updates
 *  [2026-12-03] Public inference code now supports persistent click projections and strict checkpoint loading for semantic, in-context, and interactive segmentation.
-*  [2026-12-03] [K-Prism model weights](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth).
+*  [2026-12-03] The model weight is released: [K-Prism model weights](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth).
 *  [2026-01-26] Our paper is accepted by ICLR2026!
 
 ## Model weights
 
-[K-Prism model weights](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth)
+The model weight is released: [K-Prism model weights](https://github.com/bangwayne/K-Prism/releases/download/v1.1.0/kprism_model.pth)
 
 ## Quick Start
 
